@@ -3,6 +3,8 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useState, useEffect } from 'react';
 import Ionicons from '@react-native-vector-icons/ionicons';
+import genres from './genres';
+import  AsyncStorage  from '@react-native-async-storage/async-storage';
 
 const TMDB_TOKEN = 'eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJiOGRlMjAxOGQ1NzUxMDk0NGI1NDgyNmIyMzU3ZmY5NCIsIm5iZiI6MTc5MzgxMDk4Mi42MDMwMDAyLCJzdWIiOiI2YWViNjIyNjczY2M1NDUwYTIxYTlkNjAiLCJzY29wZXMiOlsiYXBpX3JlYWQiXSwidmVyc2lvbiI6MX0.60dIM9myTC8_urMGZIC8S8eW1s1Jc5IBO-tNhsBfEdY';
 
@@ -154,13 +156,10 @@ const HomeScreen = ({navigation}) => {
         style={{marginRight: 10, alignItems: 'center', paddingTop: 5}}
         onPress={() => {
           navigation.navigate('Add', {movie: item})
-          alert(
-            `${item.title}\nID: ${item.id}\nPopularity: ${item.popularity}\nReleased on: ${item.release_date}`
-          );
         }}>
         <Image
           source={{ uri: `https://image.tmdb.org/t/p/w500${item.poster_path}` }}
-          style={{ width: 100, height: 150, borderRadius: 5 }}
+          style={{ width: 160, height: 240, borderRadius: 5 }}
         />
       </TouchableOpacity>
     )
@@ -179,7 +178,6 @@ const HomeScreen = ({navigation}) => {
         onPress={() => {
           navigation.navigate('Add', {movie: item})
           closeSearch()
-          alert(`${title}\n${type}\n${year}\nID: ${item.id}`);
         }}
       >
         <Image
@@ -195,35 +193,6 @@ const HomeScreen = ({navigation}) => {
     );
   };
 
-  // Implement Later for posts
-  // <FlatList>
-  //   <ListHeaderComponent>
-  //     <View style = {styles.headerContainer}>
-  //       <Text style = {styles.header}>Watchd</Text>
-  //     </View>
-  //     <View style = {styles.searchContainer}>
-  //       <TextInput
-  //         style = {styles.textInput}
-  //         placeholder = "Search for a movie"/>
-  //     </View>
-  //     <View style = {styles.forYouContainer}>
-  //       <Text style = {styles.subHeader}>For You</Text>
-  //       <Text style = {styles.subSubHeader}>Discover recommendations</Text>
-  //       <FlatList
-  //         data = {movies}
-  //         horizontal = {true}
-  //         showsHorizontalScrollIndicator={false}
-  //         renderItem ={renderItem}
-  //         keyExtractor = {item => item.id}
-  //       />
-  //     </View>
-  //     <View style = {styles.forYouContainer}>
-  //       <Text style = {styles.subHeader}>Friends' Activity</Text>
-  //       <Text style = {styles.subSubHeader}>See what your friends are watching</Text>
-  //     </View>
-  //   </ListHeaderComponent>
-  // </FlatList>
-
   return (
     <>
     <ScrollView 
@@ -232,7 +201,7 @@ const HomeScreen = ({navigation}) => {
       keyboardShouldPersistTaps="handled"
     >
       <View style = {styles.headerContainer}>
-        <Text style = {styles.header}>Watchd</Text>
+        <Text style = {styles.header}>watchd.</Text>
       </View>
 
       <TouchableOpacity
@@ -360,21 +329,161 @@ const SettingsScreen = () => {
   );
 }
 
-const AddScreen = ({route}) => {
+const AddScreen = ({route, navigation}) => {
+  const [rating, setRating] = useState(0);
+  const [review, setReview] = useState('');
   const movie = route.params?.movie;
+  const [movieDetails, setMovieDetails] = useState(null);
+
+  useEffect(() => {
+  if (!movie) return;
+
+  const type = movie.media_type === 'tv' ? 'tv' : 'movie';
+
+  setMovieDetails(null);
+
+  fetch(`https://api.themoviedb.org/3/${type}/${movie.id}`, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${TMDB_TOKEN}`,
+      accept: 'application/json'
+    }
+  })
+    .then(response => {
+      if (!response.ok) {
+        throw new Error(`TMDB error: ${response.status}`);
+      }
+      return response.json();
+    })
+    .then(data => setMovieDetails(data))
+    .catch(error => console.error(error));
+
+    }, [movie]);
+
+    const storeData = async () => {
+      try {
+        const storedReviews = await AsyncStorage.getItem('@user_reviews');
+
+        const reviews = storedReviews ? JSON.parse(storedReviews) : [];
+
+        // Add new Review
+        reviews.push({
+          title: movie.title || movie.name,
+          movieId: movie.id,
+          mediaType: movie.media_type || 'movie',
+          rating,
+          review
+        });
+
+
+        // Save updated array back to AsyncStorage
+        await AsyncStorage.setItem('@user_reviews', JSON.stringify(reviews));
+        console.log('Data stored successfully:', reviews);
+      }
+      catch (e) {
+        console.error('Error storing data:', e);
+      }
+    };
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView 
+      style={styles.addScreenContainer}
+      automaticallyAdjustKeyboardInsets={true}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ paddingBottom: 30 }}
+    >
+      <TouchableOpacity 
+      style={{ marginTop: 65, alignSelf: 'flex-start' }}
+      onPress={() => navigation.navigate('Home')}>
+        <Ionicons name="arrow-back" size={30} color="#000000" />
+      </TouchableOpacity>
       {movie ? (
-        <View style={styles.headerContainer}>
+      <View>
+        <View style={styles.headerPoster}>
           <Image
             source={{ uri: `https://image.tmdb.org/t/p/w500${movie.poster_path}` }}
             style={styles.addPoster}
             resizeMode="contain"
           />
-          <Text>{movie.title || movie.name}</Text>
-          <Text>{movie.release_date || movie.first_air_date}</Text>
+        <View style={styles.textInput}>
+            <Text style={styles.movieTitle}>{movie.title || movie.name}</Text>
+            <Text style={styles.movieDetails}>{movie.release_date?.slice(0, 4) || movie.first_air_date?.slice(0, 4)} · {genres[movie.genre_ids?.[0]]} </Text>
+            <Text style={styles.movieDetails}>
+              {movieDetails
+                ? movie.media_type === 'tv'
+                  ? `${movieDetails.number_of_seasons} Seasons`
+                  : `${Math.floor(movieDetails.runtime / 60)}h ${movieDetails.runtime % 60}m`
+                : ''}
+            </Text>
+            <Text>   </Text>
+            <View style={{flexDirection: 'row'}}>
+              <Ionicons name="star-outline" size={30} color="#FFD700" />
+              <Text style={styles.movieTitle}>{movie.vote_average}/10</Text>
+            </View>
+            <Text style={styles.movieDetails2}>Community Rating</Text>
+            <Text style={styles.movieDetails2}>{movie.vote_count.toLocaleString('en-US')} votes</Text>
         </View>
+        </View>
+        <View style ={{flexDirection: 'column', paddingTop: 15}}>
+          <Text style = {styles.movieTitle}>Overview </Text>
+          <Text style = {styles.movieDetails}>{movie.overview}</Text>
+          <Text>   </Text>
+        </View>
+        <View style={{
+          height: 1,
+          backgroundColor: '#00000040',
+          marginVertical: 15
+        }} />
+        <Text style={styles.movieTitle}>Your Rating: </Text>
+        <View style={styles.ratingContainer}>
+              <TouchableOpacity onPress={() => setRating(1)}>
+                <Ionicons name = {rating >= 1 ? "star" : "star-outline"} padding={2.5} size={40} color="#FFD700" />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setRating(2)}>
+                <Ionicons name = {rating >= 2 ? "star" : "star-outline"} padding={2.5} size={40} color="#FFD700" />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setRating(3)}>
+                <Ionicons name = {rating >= 3 ? "star" : "star-outline"} padding={2.5} size={40} color="#FFD700" />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setRating(4)}>
+                <Ionicons name = {rating >= 4 ? "star" : "star-outline"} padding={2.5} size={40} color="#FFD700" />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setRating(5)}>
+                <Ionicons name = {rating >= 5 ? "star" : "star-outline"} padding={2.5} size={40} color="#FFD700" />
+              </TouchableOpacity>
+        </View>
+        <TextInput
+          placeholder="Write your review..."
+          multiline={true}
+          style={styles.reviewInput}
+          returnKeyType="go"
+          submitBehavior="blurAndSubmit"
+          onSubmitEditing={() => Keyboard.dismiss()}
+          value={review}
+          onChangeText={setReview}
+        />
+        <TouchableOpacity
+          style={{
+            backgroundColor: '#3d8af6',
+            paddingVertical: 12,
+            borderRadius: 10,
+            marginTop: 20,
+            borderColor: '#1e77f4',
+            borderWidth: 2,
+            alignItems: 'center',
+          }}
+          onPress={async () => {
+            await storeData();
+            alert(`Your rating: ${rating} stars\nReview submitted!`);
+            setRating(0);
+            setReview('');
+            Keyboard.dismiss();
+          }}
+        >
+          <Text style={{ color: '#ffffff', fontSize: 18, fontWeight: 'bold' }}>Submit Review</Text>
+        </TouchableOpacity>
+
+      </View>
       ) : (
         <Text>No movie selected</Text>
       )}
@@ -420,22 +529,27 @@ const styles = StyleSheet.create({
     backgroundColor: '#6eaaff',
   },
   header: {
-    fontSize: 40,
+    fontFamily: 'Avenir Next',
+    fontSize: 46,
+    letterSpacing: -2,
     fontWeight: 'bold',
     color: '#ffffff',
   },
   movieTitle: {
+    fontFamily: 'Avenir Next',
     fontSize: 12,
     paddingTop: 5,
     fontWeight: 'bold',
     color: '#ffffff',
   },
   subHeader: {
+    fontFamily: 'Avenir Next',
     fontSize: 30,
     fontWeight: 'bold',
     color: '#ffffff',
   },
   subSubHeader: {
+    fontFamily: 'Avenir Next',
     fontSize: 15,
     color: '#efefef',
   },
@@ -446,7 +560,7 @@ const styles = StyleSheet.create({
   },
   searchContainer: {
     backgroundColor: '#6eaaff',
-    borderColor: '#000000',
+    borderColor: '#ffffff',
     width: '85%',
     borderWidth: 2,
     borderRadius: 10,
@@ -454,8 +568,9 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   searchPlaceholder: {
+    fontFamily: 'Avenir Next',
     fontSize: 18,
-    color: '#333333',
+    color: '#ffffff7c',
   },
   forYouContainer: {
     backgroundColor: '#6eaaff',
@@ -463,8 +578,11 @@ const styles = StyleSheet.create({
     marginTop: 30,
   },
   textInput: {
+    flex: 1,
+    fontFamily: 'Avenir Next',
     fontSize: 18,
     padding: 2,
+    marginLeft: 10,
   },
   scrollContent: {
     flexGrow: 1,
@@ -493,11 +611,13 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 15,
     paddingVertical: 12,
+    fontFamily: 'Avenir Next',
     fontSize: 17,
     color: '#000000',
   },
   cancelText: {
     color: '#ffffff',
+    fontFamily: 'Avenir Next',
     fontSize: 16,
     fontWeight: '600',
   },
@@ -519,19 +639,42 @@ const styles = StyleSheet.create({
   searchPoster: {
     width: 55,
     height: 80,
-    borderRadius: 5,
+    borderRadius: 10,
   },
   addPoster: {
-    width: 240,
-    height: 360,
-    borderRadius: 5,
+    width: 150,
+    height: 225,
+    borderRadius: 10,
+  },
+  headerPoster: {
+    flexDirection: 'row',
+    paddingTop: 20,
+    borderRadius: 10,
+  },
+  movieTitle: {
+    fontFamily: 'Avenir Next',
+    fontWeight: 'bold',
+    fontSize: 30,
+    color: '#000000',
+  },
+  movieDetails: {
+    fontFamily: 'Avenir Next',
+    fontSize: 25,
+    color: '#2b2b2b',
+  },
+  movieDetails2: {
+    fontFamily: 'Avenir Next',
+    fontSize: 18,
+    color: '#2b2b2b',
   },
   searchTitle: {
+    fontFamily: 'Avenir Next',
     fontSize: 16,
     fontWeight: '600',
     color: '#000000',
   },
   searchDetails: {
+    fontFamily: 'Avenir Next',
     fontSize: 13,
     color: '#777777',
     marginTop: 4,
@@ -540,5 +683,26 @@ const styles = StyleSheet.create({
     padding: 20,
     color: '#666666',
     textAlign: 'center',
+  },
+  ratingContainer: {
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    marginTop: 10,
+  },
+  addScreenContainer: {
+    flex: 1,
+    backgroundColor: '#6eaaff',
+    paddingHorizontal: 20,
+  },
+  reviewInput: {
+    backgroundColor: '#ffffffa6',
+    borderRadius: 10,
+    paddingHorizontal: 15,
+    paddingVertical: 12,
+    fontSize: 17,
+    color: '#000000',
+    marginTop: 10,
+    minHeight: 100,
+    textAlignVertical: 'top',
   },
 });
